@@ -38,6 +38,9 @@ docker compose up --build
 On start the API runs migrations (which create the `dev` and `prod` environments) and seeds
 four sample flags. Everything is reset with `docker compose down -v`.
 
+Ports, database credentials and API settings have defaults; to change them, copy
+[.env.example](.env.example) to `.env` (compose reads it automatically).
+
 ### Try it from the command line
 
 ```bash

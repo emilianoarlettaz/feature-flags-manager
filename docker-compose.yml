@@ -2,15 +2,15 @@ services:
   db:
     image: postgres:17
     environment:
-      POSTGRES_USER: flags
-      POSTGRES_PASSWORD: flags
-      POSTGRES_DB: flags
+      POSTGRES_USER: ${POSTGRES_USER:-flags}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flags}
+      POSTGRES_DB: ${POSTGRES_DB:-flags}
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U flags -d flags"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -18,7 +18,7 @@ services:
   cache:
     image: redis:7
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -28,7 +28,8 @@ services:
   api:
     build: ./backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://flags:flags@db:5432/flags
+      # Hosts are the compose service names; credentials come from the same variables as `db`.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-flags}:${POSTGRES_PASSWORD:-flags}@db:5432/${POSTGRES_DB:-flags}
       REDIS_URL: redis://cache:6379/0
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-60}
@@ -37,7 +38,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -57,7 +58,7 @@ services:
   web:
     build: ./frontend
     ports:
-      - "3000:8080"
+      - "${WEB_PORT:-3000}:8080"
     depends_on:
       api:
         condition: service_healthy
