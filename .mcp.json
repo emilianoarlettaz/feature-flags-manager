@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "feature-flags": {
+      "command": "node",
+      "args": ["mcp/dist/index.js"],
+      "env": {
+        "FLAGS_API_URL": "http://localhost:3000/api/v1"
+      }
+    }
+  }
+}
