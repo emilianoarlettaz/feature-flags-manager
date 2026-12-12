@@ -135,7 +135,7 @@ All endpoints are under `/api/v1`. Errors always use the same envelope:
 | PATCH | `/flags/{key}/environments/{env}` `{enabled, version}` | 200 | 404, 409 `version_conflict` (with `details.current`), 422 |
 | GET | `/evaluate/{env}` | 200 `{environment, flags: {key: bool}}`, `ETag`, `Cache-Control: max-age=5`; 304 on `If-None-Match` | 404 |
 | GET | `/evaluate/{env}/{key}` | 200 `{key, enabled}` | 404 |
-| GET | `/healthz`, `/readyz` | liveness / readiness (503 if Postgres or Redis is down) | |
+| GET | `/healthz`, `/readyz` | liveness / readiness (503 if Postgres is down; 200 `degraded` if only Redis is) | |
 
 ## Assumptions
 
@@ -176,7 +176,8 @@ All endpoints are under `/api/v1`. Errors always use the same envelope:
   `WATCH`) stops a slow reader from re-caching a snapshot loaded just before a write. The 60 s
   TTL is only a safety net.
 - **Fail open on the cache, never on the data.** If Redis is down, evaluation reads Postgres and
-  logs `cache_unavailable`; `/readyz` reports it.
+  logs `cache_unavailable`; `/readyz` reports `degraded` but stays 200, so a Redis outage
+  doesn't take every replica out of the load balancer.
 - **Whole-environment snapshot for evaluation** (plus `ETag`/304), because that's how an SDK
   works: download once, evaluate in memory.
 - **Vite SPA, not Next.js.** An internal tool behind a login needs no SSR or SEO; a static bundle

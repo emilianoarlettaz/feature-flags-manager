@@ -135,7 +135,7 @@ people change flags a few times a day. The design splits those two paths.
 
 | Failure | Behavior |
 |---|---|
-| Redis down | Evaluation served from Postgres, `cache_unavailable` warnings, `/readyz` = 503 (cache) |
+| Redis down | Evaluation served from Postgres, `cache_unavailable` warnings, `/readyz` = 200 `degraded` (replicas stay in rotation) |
 | Postgres down | Admin API fails (5xx); evaluation keeps serving cached snapshots until their TTL expires; `/readyz` = 503 |
 | Concurrent toggles | One wins; the other gets 409 with the current state and the UI shows it |
 | Crash between commit and relay | Events stay pending and are published on the next relay run (at-least-once; consumers dedupe by event `id`) |

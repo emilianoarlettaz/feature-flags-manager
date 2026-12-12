@@ -11,10 +11,12 @@ async def test_readyz_ok(client: AsyncClient) -> None:
 
 
 @pytest.mark.parametrize("redis_client", [UnavailableRedis()])
-async def test_readyz_503_when_redis_down(client: AsyncClient) -> None:
+async def test_readyz_degraded_but_ready_when_redis_down(client: AsyncClient) -> None:
+    # Evaluation fails open to Postgres, so the replica can still serve traffic. Returning 503
+    # here would make the load balancer drain every replica during a Redis outage.
     response = await client.get("/readyz")
-    assert response.status_code == 503
+    assert response.status_code == 200
     assert response.json() == {
-        "status": "unavailable",
+        "status": "degraded",
         "checks": {"database": "ok", "cache": "error"},
     }

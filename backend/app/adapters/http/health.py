@@ -17,7 +17,11 @@ async def healthz() -> dict[str, str]:
 
 @router.get("/readyz")
 async def readyz(request: Request) -> JSONResponse:
-    """Readiness probe: dependencies are reachable. 503 tells the load balancer to back off."""
+    """Readiness probe.
+
+    503 only when Postgres (the source of truth) is unreachable. A Redis outage reports
+    "degraded" with 200, because evaluation fails open to Postgres and the replica can still serve.
+    """
     container: Any = request.app.state.container
     checks = {"database": "ok", "cache": "ok"}
     try:
@@ -32,8 +36,10 @@ async def readyz(request: Request) -> JSONResponse:
         logger.warning("readiness_check_failed", extra={"dependency": "cache"}, exc_info=True)
         checks["cache"] = "error"
 
-    ready = all(value == "ok" for value in checks.values())
-    return JSONResponse(
-        status_code=status.HTTP_200_OK if ready else status.HTTP_503_SERVICE_UNAVAILABLE,
-        content={"status": "ready" if ready else "unavailable", "checks": checks},
-    )
+    if checks["database"] != "ok":
+        status_code, overall = status.HTTP_503_SERVICE_UNAVAILABLE, "unavailable"
+    elif checks["cache"] != "ok":
+        status_code, overall = status.HTTP_200_OK, "degraded"
+    else:
+        status_code, overall = status.HTTP_200_OK, "ready"
+    return JSONResponse(status_code=status_code, content={"status": overall, "checks": checks})

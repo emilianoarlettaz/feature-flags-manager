@@ -32,3 +32,12 @@ async def test_unexpected_error_uses_envelope_and_request_id(
     error = response.json()["error"]
     assert error["code"] == "internal_error"
     assert error["request_id"] == "req-500"
+
+
+async def test_readyz_503_when_database_down(broken_db_client: AsyncClient) -> None:
+    response = await broken_db_client.get("/readyz")
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "unavailable",
+        "checks": {"database": "error", "cache": "ok"},
+    }
