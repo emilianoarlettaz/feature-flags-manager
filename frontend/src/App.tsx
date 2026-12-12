@@ -8,6 +8,8 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import type { AlertColor } from '@mui/material/Alert'
 import { useState } from 'react'
+import type { Flag } from './api/types'
+import { CreateFlagDialog } from './components/CreateFlagDialog'
 import { FlagTable } from './components/FlagTable'
 import { StatusAnnouncer } from './components/StatusAnnouncer'
 import { useFlags } from './hooks/useFlags'
@@ -18,9 +20,16 @@ interface Notice {
 }
 
 export default function App() {
-  const { flags, environments, status, error, reload, replaceFlag } = useFlags()
+  const { flags, environments, status, error, reload, replaceFlag, addFlag } = useFlags()
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
   const showError = (message: string) => setNotice({ message, severity: 'error' })
+
+  const handleCreated = (flag: Flag) => {
+    addFlag(flag)
+    setDialogOpen(false)
+    setNotice({ message: `Flag ${flag.key} created.`, severity: 'success' })
+  }
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
@@ -36,6 +45,9 @@ export default function App() {
             Turn features on or off per environment.
           </Typography>
         </Box>
+        <Button variant="contained" onClick={() => setDialogOpen(true)}>
+          New flag
+        </Button>
       </Stack>
 
       {status === 'loading' && (
@@ -71,6 +83,12 @@ export default function App() {
           onError={showError}
         />
       )}
+
+      <CreateFlagDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        onCreated={handleCreated}
+      />
 
       <StatusAnnouncer
         message={notice?.message ?? null}
