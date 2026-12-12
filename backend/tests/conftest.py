@@ -2,8 +2,10 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import asyncpg  # type: ignore[import-untyped]
+import fakeredis
 import pytest
 import pytest_asyncio
 from alembic.config import Config
@@ -77,9 +79,17 @@ async def clean_db(engine: AsyncEngine) -> AsyncEngine:
     return engine
 
 
+@pytest.fixture
+def redis_client() -> Any:
+    """A fresh in-memory Redis per test. Override to simulate failures."""
+    return fakeredis.FakeAsyncRedis()
+
+
 @pytest_asyncio.fixture
-async def client(settings: Settings, engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
-    app = create_app(settings)
+async def client(
+    settings: Settings, engine: AsyncEngine, redis_client: Any
+) -> AsyncIterator[AsyncClient]:
+    app = create_app(settings, redis_client=redis_client)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
     await app.state.container.engine.dispose()

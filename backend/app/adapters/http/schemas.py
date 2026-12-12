@@ -84,3 +84,13 @@ class ErrorDetail(SQLModel):
 
 class ErrorBody(SQLModel):
     error: ErrorDetail
+
+
+class SnapshotRead(SQLModel):
+    environment: str
+    flags: dict[str, bool]
+
+
+class FlagEvaluation(SQLModel):
+    key: str
+    enabled: bool

@@ -1,13 +1,15 @@
 from dataclasses import dataclass
 
+import redis.asyncio as redis
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.adapters.cache.null_cache import NullSnapshotCache
+from app.adapters.cache.redis_snapshot_cache import RedisSnapshotCache
 from app.adapters.db.session import create_engine, create_session_factory
 from app.adapters.db.unit_of_work import SqlUnitOfWork
-from app.adapters.http import environments, flags, health
+from app.adapters.http import environments, evaluate, flags, health
 from app.adapters.http.errors import register_error_handlers
+from app.application.evaluation_service import EvaluationService
 from app.application.flag_service import FlagService
 from app.config import Settings, get_settings
 from app.observability import RequestIdMiddleware, configure_logging
@@ -21,17 +23,34 @@ class Container:
 
     engine: AsyncEngine
     session_factory: async_sessionmaker[AsyncSession]
+    redis: redis.Redis
     flag_service: FlagService
+    evaluation_service: EvaluationService
 
 
-def build_container(settings: Settings) -> Container:
+def build_container(settings: Settings, redis_client: redis.Redis | None = None) -> Container:
     engine = create_engine(settings)
     session_factory = create_session_factory(engine)
-    flag_service = FlagService(lambda: SqlUnitOfWork(session_factory), NullSnapshotCache())
-    return Container(engine=engine, session_factory=session_factory, flag_service=flag_service)
+    redis_client = redis_client or redis.Redis.from_url(
+        settings.redis_url, socket_timeout=0.5, socket_connect_timeout=0.5
+    )
+    cache = RedisSnapshotCache(redis_client, settings.cache_ttl_seconds)
+
+    def uow_factory() -> SqlUnitOfWork:
+        return SqlUnitOfWork(session_factory)
+
+    return Container(
+        engine=engine,
+        session_factory=session_factory,
+        redis=redis_client,
+        flag_service=FlagService(uow_factory, cache),
+        evaluation_service=EvaluationService(uow_factory, cache),
+    )
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, redis_client: redis.Redis | None = None
+) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
@@ -41,12 +60,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=f"{API_PREFIX}/docs",
         openapi_url=f"{API_PREFIX}/openapi.json",
     )
-    app.state.container = build_container(settings)
+    app.state.container = build_container(settings, redis_client)
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(environments.router, prefix=API_PREFIX)
     app.include_router(flags.router, prefix=API_PREFIX)
+    app.include_router(evaluate.router, prefix=API_PREFIX)
     return app
 
 
