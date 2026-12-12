@@ -1,9 +1,14 @@
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import redis.asyncio as redis
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.adapters.audit.outbox_relay import OutboxRelay
 from app.adapters.cache.redis_snapshot_cache import RedisSnapshotCache
 from app.adapters.db.session import create_engine, create_session_factory
 from app.adapters.db.unit_of_work import SqlUnitOfWork
@@ -54,13 +59,32 @@ def create_app(
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
+    container = build_container(settings, redis_client)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        relay_task: asyncio.Task[None] | None = None
+        if settings.outbox_relay_enabled:
+            relay = OutboxRelay(container.session_factory, settings.outbox_relay_interval_seconds)
+            relay_task = asyncio.create_task(relay.run_forever(), name="outbox-relay")
+        try:
+            yield
+        finally:
+            if relay_task is not None:
+                relay_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await relay_task
+            await container.redis.aclose()
+            await container.engine.dispose()
+
     app = FastAPI(
         title="Feature Flag Manager",
         version="0.1.0",
         docs_url=f"{API_PREFIX}/docs",
         openapi_url=f"{API_PREFIX}/openapi.json",
+        lifespan=lifespan,
     )
-    app.state.container = build_container(settings, redis_client)
+    app.state.container = container
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
     app.include_router(health.router)
