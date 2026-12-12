@@ -1,5 +1,6 @@
 """Maps domain and validation errors to one consistent JSON error envelope."""
 
+from collections.abc import Sequence
 from typing import Any
 
 from fastapi import FastAPI, Request, status
@@ -45,13 +46,20 @@ async def _domain_error_handler(_: Request, exc: Exception) -> JSONResponse:
     return error_response(status_code, exc.code, str(exc), details)
 
 
+_LOCATIONS = {"body", "path", "query", "header", "cookie"}
+
+
+def _field_name(loc: Sequence[Any]) -> str:
+    """("body", "key") -> "key"; ("body", 0) for malformed JSON, or ("body",) -> "body"."""
+    last = loc[-1] if loc else "body"
+    return last if isinstance(last, str) and last not in _LOCATIONS else "body"
+
+
 async def _validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)  # noqa: S101
     fields: dict[str, str] = {}
     for err in exc.errors():
-        loc = err.get("loc", ())
-        field = str(loc[-1]) if loc else "body"
-        fields.setdefault(field, err.get("msg", "Invalid value"))
+        fields.setdefault(_field_name(err.get("loc", ())), err.get("msg", "Invalid value"))
     return error_response(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "validation_error",

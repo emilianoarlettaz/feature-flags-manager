@@ -165,3 +165,11 @@ async def test_create_name_is_trimmed(client: AsyncClient) -> None:
     )
     assert response.status_code == 201
     assert response.json()["name"] == "New checkout"
+
+
+async def test_malformed_json_reports_body_field(client: AsyncClient) -> None:
+    response = await client.post(
+        f"{API}/flags", content=b'{"key": "x",', headers={"Content-Type": "application/json"}
+    )
+    assert response.status_code == 422
+    assert list(response.json()["error"]["details"]["fields"]) == ["body"]
