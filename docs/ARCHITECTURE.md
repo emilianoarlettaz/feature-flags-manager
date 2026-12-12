@@ -66,7 +66,7 @@ sequenceDiagram
     else updated
         A->>P: INSERT outbox_event (flag.toggled, actor, before, after, request_id)
         A->>P: COMMIT (state + event are atomic)
-        A->>R: DEL flags:snapshot:prod (after commit)
+        A->>R: INCR flags:generation:prod + DEL flags:snapshot:prod (after commit)
         A-->>C: 200 updated flag
     end
     loop every 2 s
@@ -91,8 +91,9 @@ sequenceDiagram
     alt hit
         R-->>A: {"new-checkout": true, ...}
     else miss or Redis down (fail open)
+        A->>R: GET flags:generation:prod
         A->>P: SELECT flags + prod states
-        A->>R: SET flags:snapshot:prod EX 60 (best effort)
+        A->>R: WATCH generation → SET flags:snapshot:prod EX 60 only if unchanged
     end
     alt ETag matches
         A-->>S: 304 Not Modified
@@ -138,4 +139,5 @@ people change flags a few times a day. The design splits those two paths.
 | Postgres down | Admin API fails (5xx); evaluation keeps serving cached snapshots until their TTL expires; `/readyz` = 503 |
 | Concurrent toggles | One wins; the other gets 409 with the current state and the UI shows it |
 | Crash between commit and relay | Events stay pending and are published on the next relay run (at-least-once; consumers dedupe by event `id`) |
+| Write commits while a reader is loading a snapshot | The invalidation bumps the environment's generation, so the reader's (now stale) snapshot is not cached; the next read reloads |
 | Crash between commit and cache invalidation | The stale snapshot lives at most `CACHE_TTL_SECONDS` (60 s) |

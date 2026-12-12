@@ -61,10 +61,19 @@ UnitOfWorkFactory = Callable[[], UnitOfWork]
 
 
 class SnapshotCache(Protocol):
-    """Per-environment `{flag_key: enabled}` snapshot cache. Implementations must fail open."""
+    """Per-environment `{flag_key: enabled}` snapshot cache. Implementations must fail open.
+
+    Read-through without races: a reader takes `generation()` *before* loading from the source
+    of truth and stores with `set_if_current()`. `invalidate()` bumps the generation, so a
+    snapshot loaded before a concurrent write is discarded instead of cached until the TTL.
+    """
 
     async def get(self, environment_key: str) -> dict[str, bool] | None: ...
 
-    async def set(self, environment_key: str, snapshot: dict[str, bool]) -> None: ...
+    async def generation(self, environment_key: str) -> str: ...
+
+    async def set_if_current(
+        self, environment_key: str, snapshot: dict[str, bool], generation: str
+    ) -> None: ...
 
     async def invalidate(self, environment_keys: Sequence[str]) -> None: ...

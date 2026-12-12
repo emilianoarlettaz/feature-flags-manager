@@ -172,7 +172,9 @@ All endpoints are under `/api/v1`. Errors always use the same envelope:
   the broker is a next step.
 - **Cache invalidation, not write-through.** After the commit the API deletes the affected
   snapshot keys, and the next read repopulates them. It's simpler, and a rolled-back transaction
-  can never leave its state in the cache. The 60 s TTL is only a safety net.
+  can never leave its state in the cache. A per-environment generation counter (checked with
+  `WATCH`) stops a slow reader from re-caching a snapshot loaded just before a write. The 60 s
+  TTL is only a safety net.
 - **Fail open on the cache, never on the data.** If Redis is down, evaluation reads Postgres and
   logs `cache_unavailable`; `/readyz` reports it.
 - **Whole-environment snapshot for evaluation** (plus `ETag`/304), because that's how an SDK

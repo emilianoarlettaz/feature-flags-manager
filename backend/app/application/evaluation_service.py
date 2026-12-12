@@ -15,14 +15,14 @@ class EvaluationService:
         if cached is not None:
             return cached
 
+        generation = await self._cache.generation(environment_key)
         async with self._uow_factory() as uow:
-            # Only validated keys that exist in the DB ever become cache keys.
             if await uow.environments.get(environment_key) is None:
                 raise EnvironmentNotFound(environment_key)
             flags = await uow.flags.list_all()
 
         snapshot = {f.key: f.states[environment_key].enabled for f in flags}
-        await self._cache.set(environment_key, snapshot)
+        await self._cache.set_if_current(environment_key, snapshot, generation)
         return snapshot
 
     async def evaluate(self, environment_key: str, flag_key: str) -> bool:
