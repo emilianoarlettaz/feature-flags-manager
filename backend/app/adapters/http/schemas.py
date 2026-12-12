@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
 
 from app.domain.models import Environment, Flag
@@ -28,6 +28,12 @@ class FlagCreate(SQLModel):
     )
     name: str = Field(min_length=1, max_length=NAME_MAX_LENGTH)
     description: str = Field(default="", max_length=DESCRIPTION_MAX_LENGTH)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_name(cls, value: object) -> object:
+        # Runs before the length check, so a whitespace-only name fails `min_length=1`.
+        return value.strip() if isinstance(value, str) else value
 
 
 class FlagToggle(SQLModel):

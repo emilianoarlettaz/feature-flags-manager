@@ -150,3 +150,18 @@ async def test_list_environments(client: AsyncClient) -> None:
         {"key": "dev", "name": "Development"},
         {"key": "prod", "name": "Production"},
     ]
+
+
+@pytest.mark.parametrize("name", ["", "   ", "\t\n"])
+async def test_create_blank_name_422(client: AsyncClient, name: str) -> None:
+    response = await client.post(f"{API}/flags", json={"key": "new-checkout", "name": name})
+    assert response.status_code == 422
+    assert "name" in response.json()["error"]["details"]["fields"]
+
+
+async def test_create_name_is_trimmed(client: AsyncClient) -> None:
+    response = await client.post(
+        f"{API}/flags", json={"key": "new-checkout", "name": "  New checkout  "}
+    )
+    assert response.status_code == 201
+    assert response.json()["name"] == "New checkout"
