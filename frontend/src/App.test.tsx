@@ -1,4 +1,10 @@
-import { render, screen, waitForElementToBeRemoved, within } from '@testing-library/react'
+import {
+  render,
+  screen,
+  waitFor,
+  waitForElementToBeRemoved,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -69,7 +75,9 @@ describe('App flag list', () => {
     await userEvent.click(screen.getByRole('button', { name: /new flag/i }))
     await userEvent.type(screen.getByLabelText(/^key/i), 'Bad Key')
     await userEvent.click(screen.getByRole('button', { name: /create flag/i }))
-    expect(screen.getByLabelText(/^key/i)).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^key/i)).toHaveAttribute('aria-invalid', 'true'),
+    )
     await userEvent.click(screen.getByRole('button', { name: /cancel/i }))
     await waitForElementToBeRemoved(() => screen.queryByRole('dialog'))
 

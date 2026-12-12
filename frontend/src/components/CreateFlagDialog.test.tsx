@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
@@ -39,8 +39,11 @@ describe('CreateFlagDialog', () => {
     await fill('New Checkout')
     await submit()
 
-    expect(screen.getByLabelText(/^key/i)).toHaveAccessibleDescription(
-      'Use lowercase letters, numbers and single hyphens.',
+    // The submit action runs asynchronously: wait for its result.
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^key/i)).toHaveAccessibleDescription(
+        'Use lowercase letters, numbers and single hyphens.',
+      ),
     )
     expect(screen.getByLabelText(/^key/i)).toHaveAttribute('aria-invalid', 'true')
     expect(called).toBe(false)
@@ -136,8 +139,10 @@ describe('CreateFlagDialog', () => {
     await userEvent.paste('x'.repeat(501))
     await submit()
 
-    expect(screen.getByLabelText(/description/i)).toHaveAccessibleDescription(
-      'Use at most 500 characters.',
+    await waitFor(() =>
+      expect(screen.getByLabelText(/description/i)).toHaveAccessibleDescription(
+        'Use at most 500 characters.',
+      ),
     )
     expect(called).toBe(false)
   })
