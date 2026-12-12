@@ -78,7 +78,8 @@ async def clean_db(engine: AsyncEngine) -> AsyncEngine:
 
 
 @pytest_asyncio.fixture
-async def client(settings: Settings) -> AsyncIterator[AsyncClient]:
+async def client(settings: Settings, engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
     app = create_app(settings)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
+    await app.state.container.engine.dispose()

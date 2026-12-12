@@ -4,7 +4,7 @@ import logging
 
 from app.application.ports import SnapshotCache, UnitOfWorkFactory
 from app.domain.errors import EnvironmentNotFound, FlagNotFound, VersionConflict
-from app.domain.models import AuditEvent, Flag
+from app.domain.models import AuditEvent, Environment, Flag
 
 logger = logging.getLogger(__name__)
 
@@ -13,6 +13,10 @@ class FlagService:
     def __init__(self, uow_factory: UnitOfWorkFactory, cache: SnapshotCache) -> None:
         self._uow_factory = uow_factory
         self._cache = cache
+
+    async def list_environments(self) -> list[Environment]:
+        async with self._uow_factory() as uow:
+            return await uow.environments.list_all()
 
     async def list_flags(self) -> list[Flag]:
         async with self._uow_factory() as uow:
