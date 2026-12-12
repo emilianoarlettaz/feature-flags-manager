@@ -23,6 +23,12 @@ export default function App() {
   const { flags, environments, status, error, reload, replaceFlag, addFlag } = useFlags()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  // A new key per opening remounts the dialog, so it never shows a previous attempt's input.
+  const [dialogSession, setDialogSession] = useState(0)
+  const openDialog = () => {
+    setDialogSession((session) => session + 1)
+    setDialogOpen(true)
+  }
   const showError = (message: string) => setNotice({ message, severity: 'error' })
 
   const handleCreated = (flag: Flag) => {
@@ -45,7 +51,7 @@ export default function App() {
             Turn features on or off per environment.
           </Typography>
         </Box>
-        <Button variant="contained" onClick={() => setDialogOpen(true)}>
+        <Button variant="contained" onClick={openDialog}>
           New flag
         </Button>
       </Stack>
@@ -85,6 +91,7 @@ export default function App() {
       )}
 
       <CreateFlagDialog
+        key={dialogSession}
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
         onCreated={handleCreated}
