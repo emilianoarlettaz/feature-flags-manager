@@ -1,0 +1,28 @@
+{
+  "name": "feature-flags-mcp",
+  "version": "0.1.0",
+  "description": "MCP server exposing the Feature Flag Manager to AI agents",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "feature-flags-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "node dist/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
