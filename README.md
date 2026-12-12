@@ -8,7 +8,7 @@ through the same API (and guardrails) humans use.
 
 It is meant as the *first iteration* of something a team keeps building: the scope is small,
 but the seams (ports and adapters, the outbox, the evaluation API) are where the next features
-plug in. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and the scaling path.
+plug in. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and failure modes.
 
 | Part | Stack |
 |---|---|
@@ -142,86 +142,64 @@ All endpoints are under `/api/v1`. Errors always use the same envelope:
 
 ## Assumptions
 
-- **Internal tool, no authentication yet.** The actor is self-declared through the `X-Actor`
-  header (default `anonymous`). In production it would come from the verified token.
-- **Environments are fixed** (`dev`, `prod`, created by a migration). They live in a table, so
-  adding CRUD later doesn't change the model.
-- **Flags are boolean** and keys are immutable (`^[a-z0-9]+(-[a-z0-9]+)*$`, 3–64 chars) because
-  code references them; name and description are labels.
-- **Reads vastly outnumber writes.** Evaluation is the hot path; flag changes are rare.
-- A few seconds of staleness is acceptable for evaluation clients (`max-age=5`); the admin API
-  is always strongly consistent.
-- Flag counts are small (tens to hundreds), so the list isn't paginated yet.
+- **It is an internal tool, without authentication for now.** I take the actor from the
+  `X-Actor` header (default `anonymous`); in production I would take it from the verified token.
+- **Environments are fixed** (`dev` and `prod`, created by a migration). I keep them in a table
+  so that adding environment management later doesn't change the model.
+- **Flags are boolean, and keys are immutable** (`^[a-z0-9]+(-[a-z0-9]+)*$`, 3–64 characters)
+  because application code references them; the name and description are only labels.
+- **Reads vastly outnumber writes.** I treat evaluation as the hot path, while flag changes are
+  rare.
+- **A few seconds of staleness is acceptable** for evaluation clients (`max-age=5`), while the
+  admin API is always strongly consistent.
+- **The number of flags is small** (tens to hundreds), so I don't paginate the list yet.
 
-## Trade-offs I chose deliberately
+## If I had another day
 
-- **Hexagonal layout (ports and adapters).** The core (`domain/`, `application/`) knows nothing
-  about FastAPI, SQL or Redis. It costs a few mapping functions; in exchange the audit sink,
-  the cache or the transport can change without touching business rules, and every port has a
-  test double.
-- **SQLModel** for tables and API schemas: one library on top of SQLAlchemy and Pydantic. The
-  tricky SQL (conditional `UPDATE ... WHERE version = :expected`, `INSERT ... SELECT`, JSONB,
-  partial index, `SKIP LOCKED`) drops to SQLAlchemy Core where needed. Tables stay in the
-  adapter; the core works with plain dataclasses.
-- **Optimistic locking** (a `version` per flag and environment) instead of last-write-wins: two
-  people toggling the same flag can't silently overwrite each other. The UI resolves the 409 by
-  showing the latest value. Setting a flag to the value it already has is an idempotent no-op
-  (no version bump, no audit event), which makes retries from the UI and agents safe.
-- **Transactional outbox** instead of publishing to a broker directly. The state change and its
-  audit event commit in the same Postgres transaction, so there is never a change without an
-  event or an event for a change that rolled back (the dual-write problem). A background relay
-  drains it with `FOR UPDATE SKIP LOCKED` (safe with several replicas), at-least-once, keyed by
-  flag for ordering. It logs `would_publish` instead of producing to Kafka: the pattern is real,
-  the broker is a next step.
-- **Cache invalidation, not write-through.** After the commit the API deletes the affected
-  snapshot keys, and the next read repopulates them. It's simpler, and a rolled-back transaction
-  can never leave its state in the cache. A per-environment generation counter (checked with
-  `WATCH`) stops a slow reader from re-caching a snapshot loaded just before a write. The 60 s
-  TTL is only a safety net.
-- **Fail open on the cache, never on the data.** If Redis is down, evaluation reads Postgres and
-  logs `cache_unavailable`; `/readyz` reports `degraded` but stays 200, so a Redis outage
-  doesn't take every replica out of the load balancer.
-- **Whole-environment snapshot for evaluation** (plus `ETag`/304), because that's how an SDK
-  works: download once, evaluate in memory.
-- **Vite SPA, not Next.js.** An internal tool behind a login needs no SSR or SEO; a static bundle
-  served by nginx, which also proxies `/api`, means one origin and no CORS.
-- **Vitest instead of Jest.** Same API and matchers (`expect`, `vi.fn` ≈ `jest.fn`), but native
-  to Vite/ESM with no Babel setup. React Testing Library and MSW work the same way.
-- **MCP server as an API client in TypeScript.** Agents get the same contract, validation and
-  audit as humans, and the prod guardrail lives in one small, tested function.
-- **Postgres in tests** instead of SQLite or mocks, so the SQL that matters is really exercised.
+These are the next steps I would take, in priority order:
 
-### Security notes
-
-- **SQL injection:** every query goes through SQLAlchemy with bound parameters; there is no
-  string-built SQL. Ruff's bandit rules (`S`, including `S608`) fail CI if someone adds some.
-- **Validation in layers:** Pydantic schemas (`extra="forbid"`, length limits, key regex), path
-  parameter patterns, and a database `CHECK` constraint on the key format as a last line of
-  defense. Free text is stored verbatim, not "sanitized"; a test stores
-  `'; DROP TABLE feature_flag; --` and reads it back intact.
-- **Output:** React escapes all text (no `dangerouslySetInnerHTML`), descriptions render as plain
-  text, and logs are JSON, so user input can't forge log lines.
-- Redis keys are built only from environment keys that were validated *and* found in the
-  database.
-
-## What I deliberately left out (and why)
-
-- **Auth/RBAC:** it matters most for prod toggles, but done right it's a project of its own
-  (identity provider, roles, approvals). The actor header and the audit events are the seams.
-- **Targeting rules and percentage rollouts:** the biggest product feature, but it changes the
-  evaluation model. Boolean per-environment flags come first.
-- **Flag edit/archive, environment CRUD, pagination:** not needed to view, create and toggle.
-- **A real Kafka producer, OpenTelemetry tracing, Kubernetes, CD:** the outbox, request IDs and
-  structured logs are the foundations those plug into.
-- **Hot-reload Docker setup / Makefile:** cut to make room for the MCP server; local development
-  without Docker is documented above.
+1. **Authentication and RBAC.** I would integrate the API with the company's identity
+   provider and add role-based permissions, so that only authorized roles can change `prod`,
+   with an optional four-eyes approval for production changes. The actor recorded in the
+   audit events would then come from the verified token instead of the `X-Actor` header.
+2. **OpenTelemetry → Jaeger, plus metrics.** I would build on the existing request IDs and
+   JSON logs by adding distributed tracing across UI → API → Postgres/Redis, exported to
+   Jaeger, together with metrics for cache hit ratio, evaluation p99 latency and outbox lag.
+3. **Publish the outbox for real.** I would replace the relay's `would_publish` log with a
+   Kafka producer (or Debezium CDC on the outbox table), add an audit consumer, and show each
+   flag's change history in the UI.
+4. **Segments and evaluation rules.** I would evolve flags from a single on/off value per
+   environment into reusable **segments** (for example `beta-customers`, `internal-staff` or
+   `country = AR`) built from user attributes, and per-environment **rules** evaluated in
+   order, such as "on for `internal-staff`", then "on for `beta-customers`", otherwise the
+   default. Evaluation would receive a context (`user_id` and attributes) and return the value
+   together with the reason (the matched rule or the default), to make debugging and auditing
+   straightforward.
+5. **Flag lifecycle and environments.** I would add editing and archiving of flags,
+   environment management (the table is already in place), and search and pagination in the
+   list.
+6. **Delivery.** I would add end-to-end tests to CI, build and publish container images, and
+   set up a deployment pipeline.
+7. **MCP over HTTP for remote agents.** I would expose the MCP server over HTTP, with
+   authentication and per-agent permissions on top of the existing production confirmation
+   guardrail.
 
 ## How this was built
 
-The design (scope, data model, API, outbox, caching and scaling story) was prepared before
-writing code and then refined with the role in mind. Implementation was AI-assisted (Claude
-Code), task by task with tests first, one commit per task. The design decisions, reviews and
-trade-offs are mine; the git history shows the sequence.
+1. **Idea and requirements (before the timed hour).** I chose the Feature Flag Manager option
+   and wrote a general requirements and design document: scope, data model, API, the
+   transactional outbox, etc.
+2. **The one-hour build.** I used that hour with Claude Code and the
+   [Superpowers](https://github.com/obra/superpowers) skills workflow, which turns an idea into
+   working code in three steps:
+   - **Spec:** a brainstorming session to challenge and refine my design, ending in a written spec I approved.
+   - **Plan:** an implementation plan that breaks the spec into small tasks, each with its
+     files, interfaces and the tests that prove it.
+   - **Execution:** the tasks implemented one by one, tests first, one commit per task,
+     followed by an independent code review of the whole branch and a round of fixes.
+
+I made the product and design decisions and reviewed each step; the git history shows the
+sequence.
 
 ## Project layout
 
