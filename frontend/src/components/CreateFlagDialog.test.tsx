@@ -99,4 +99,46 @@ describe('CreateFlagDialog', () => {
       description: 'Redesigned checkout flow',
     })
   })
+
+  it('counts the description in characters like the API, so emoji are not capped early', async () => {
+    let body: { description: string } | undefined
+    server.use(
+      http.post(`${API}/flags`, async ({ request }) => {
+        body = (await request.json()) as { description: string }
+        return HttpResponse.json(makeFlag(), { status: 201 })
+      }),
+    )
+    const { onCreated } = renderDialog()
+    const emoji = '🚀'.repeat(300) // 300 characters, 600 UTF-16 code units
+
+    await fill('new-checkout')
+    await userEvent.click(screen.getByLabelText(/description/i))
+    await userEvent.paste(emoji)
+
+    expect(screen.getByText('300/500')).toBeInTheDocument()
+    await submit()
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalled())
+    expect(body?.description).toBe(emoji)
+  })
+
+  it('rejects a description over 500 characters without calling the API', async () => {
+    let called = false
+    server.use(
+      http.post(`${API}/flags`, () => {
+        called = true
+        return HttpResponse.json(makeFlag(), { status: 201 })
+      }),
+    )
+    renderDialog()
+
+    await fill('new-checkout')
+    await userEvent.click(screen.getByLabelText(/description/i))
+    await userEvent.paste('x'.repeat(501))
+    await submit()
+
+    expect(screen.getByLabelText(/description/i)).toHaveAccessibleDescription(
+      'Use at most 500 characters.',
+    )
+    expect(called).toBe(false)
+  })
 })

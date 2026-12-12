@@ -13,7 +13,9 @@ import {
   DESCRIPTION_MAX_LENGTH,
   KEY_MAX_LENGTH,
   NAME_MAX_LENGTH,
+  charLength,
   validateFlagKey,
+  validateMaxLength,
 } from '../validation'
 
 type FieldErrors = Partial<Record<keyof FlagInput | 'form', string>>
@@ -46,7 +48,12 @@ export function CreateFlagDialog({ open, onClose, onCreated }: CreateFlagDialogP
     const clientErrors: FieldErrors = {}
     const keyError = validateFlagKey(input.key)
     if (keyError) clientErrors.key = keyError
-    if (!input.name) clientErrors.name = 'Name is required.'
+    const nameError = input.name
+      ? validateMaxLength(input.name, NAME_MAX_LENGTH)
+      : 'Name is required.'
+    if (nameError) clientErrors.name = nameError
+    const descriptionError = validateMaxLength(input.description, DESCRIPTION_MAX_LENGTH)
+    if (descriptionError) clientErrors.description = descriptionError
     if (Object.keys(clientErrors).length > 0) return clientErrors
 
     try {
@@ -87,19 +94,19 @@ export function CreateFlagDialog({ open, onClose, onCreated }: CreateFlagDialogP
               error={Boolean(errors.name)}
               helperText={errors.name}
               required
-              slotProps={{ htmlInput: { maxLength: NAME_MAX_LENGTH } }}
             />
             <TextField
               label="Description"
               value={values.description}
               onChange={update('description')}
               error={Boolean(errors.description)}
+              // Counted in characters like the API (no HTML maxLength: it counts UTF-16 units).
               helperText={
-                errors.description ?? `${values.description.length}/${DESCRIPTION_MAX_LENGTH}`
+                errors.description ??
+                `${charLength(values.description)}/${DESCRIPTION_MAX_LENGTH}`
               }
               multiline
               minRows={2}
-              slotProps={{ htmlInput: { maxLength: DESCRIPTION_MAX_LENGTH } }}
             />
           </Stack>
         </DialogContent>

@@ -11,3 +11,15 @@ export function validateFlagKey(key: string): string | null {
   if (!FLAG_KEY_PATTERN.test(key)) return 'Use lowercase letters, numbers and single hyphens.'
   return null
 }
+
+/**
+ * Length in characters (Unicode code points), which is what the API counts.
+ * `String.length` and the HTML `maxLength` attribute count UTF-16 units, so an emoji counts twice.
+ */
+export function charLength(value: string): number {
+  return [...value].length
+}
+
+export function validateMaxLength(value: string, max: number): string | null {
+  return charLength(value) > max ? `Use at most ${max} characters.` : null
+}
