@@ -7,13 +7,16 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import type { Environment, Flag } from '../api/types'
+import { FlagToggle } from './FlagToggle'
 
 interface FlagTableProps {
   flags: Flag[]
   environments: Environment[]
+  onFlagUpdated: (flag: Flag) => void
+  onError: (message: string) => void
 }
 
-export function FlagTable({ flags, environments }: FlagTableProps) {
+export function FlagTable({ flags, environments, onFlagUpdated, onError }: FlagTableProps) {
   return (
     <TableContainer component={Paper} variant="outlined">
       <Table aria-label="Feature flags">
@@ -47,7 +50,12 @@ export function FlagTable({ flags, environments }: FlagTableProps) {
               </TableCell>
               {environments.map((env) => (
                 <TableCell key={env.key} align="center">
-                  {flag.states[env.key]?.enabled ? 'On' : 'Off'}
+                  <FlagToggle
+                    flag={flag}
+                    environment={env}
+                    onUpdated={onFlagUpdated}
+                    onError={onError}
+                  />
                 </TableCell>
               ))}
             </TableRow>

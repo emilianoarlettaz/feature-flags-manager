@@ -6,11 +6,21 @@ import Container from '@mui/material/Container'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import type { AlertColor } from '@mui/material/Alert'
+import { useState } from 'react'
 import { FlagTable } from './components/FlagTable'
+import { StatusAnnouncer } from './components/StatusAnnouncer'
 import { useFlags } from './hooks/useFlags'
 
+interface Notice {
+  message: string
+  severity: AlertColor
+}
+
 export default function App() {
-  const { flags, environments, status, error, reload } = useFlags()
+  const { flags, environments, status, error, reload, replaceFlag } = useFlags()
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const showError = (message: string) => setNotice({ message, severity: 'error' })
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
@@ -54,8 +64,19 @@ export default function App() {
       )}
 
       {status === 'ready' && flags.length > 0 && (
-        <FlagTable flags={flags} environments={environments} />
+        <FlagTable
+          flags={flags}
+          environments={environments}
+          onFlagUpdated={replaceFlag}
+          onError={showError}
+        />
       )}
+
+      <StatusAnnouncer
+        message={notice?.message ?? null}
+        severity={notice?.severity ?? 'info'}
+        onClose={() => setNotice(null)}
+      />
     </Container>
   )
 }
